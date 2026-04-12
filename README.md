@@ -1,101 +1,110 @@
-import requests
-import time
-import os
-from datetime import datetime
+const axios = require('axios');
 
-# --- SETTINGS ---
-API_URL = "https://draw.ar-lottery01.com/WinGo/WinGo_30S/GetHistoryIssuePage.json?ts="
-ENGINE_NAME = "PRITESH AI ENGINE v4.0"
+// --- CONFIGURATION ---
+const API_URL = "https://draw.ar-lottery01.com/WinGo/WinGo_30S/GetHistoryIssuePage.json?ts=";
+const ENGINE_NAME = "PRITESH AI ENGINE v4.0 JS";
 
-class PriteshHistoryTracker:
-    def __init__(self):
-        self.total_bets = 0
-        self.wins = 0
-        self.losses = 0
-        self.accuracy = 0.0
-        self.last_prediction = None
-        self.target_issue = None
-        # History list to store last 10 results
-        self.history_records = [] 
+class PriteshHistoryTracker {
+    constructor() {
+        this.total_bets = 0;
+        this.wins = 0;
+        this.losses = 0;
+        this.accuracy = 0;
+        this.last_prediction = null;
+        this.target_issue = null;
+        this.history_records = [];
+        this.last_processed_issue = null;
+    }
 
-    def fetch_data(self):
-        try:
-            ts = int(time.time() * 1000)
-            r = requests.get(f"{API_URL}{ts}", timeout=5)
-            return r.json().get('data', {}).get('list', [])
-        except:
-            return None
+    // API se data lane ka function
+    async fetch_data() {
+        try {
+            const ts = Date.now();
+            const response = await axios.get(`${API_URL}${ts}`, { timeout: 5000 });
+            return response.data?.data?.list || [];
+        } catch (e) {
+            return null;
+        }
+    }
 
-    def ai_logic(self, data):
-        # AI Logic: Analyzing recent trends
-        last_nums = [int(x['number']) for x in data[:5]]
-        avg = sum(last_nums) / len(last_nums)
-        # Prediction based on probability shift
-        return "BIG" if avg < 4.6 else "SMALL"
+    // Prediction Logic (Avg of last 5)
+    ai_logic(data) {
+        const last_nums = data.slice(0, 5).map(x => parseInt(x.number));
+        const avg = last_nums.reduce((a, b) => a + b, 0) / last_nums.length;
+        return avg < 4.6 ? "BIG" : "SMALL";
+    }
 
-    def update_dashboard(self, current_issue, actual_num, actual_res, next_issue, next_pred):
-        os.system('cls' if os.name == 'nt' else 'clear')
+    // Dashboard UI
+    update_dashboard(next_issue, next_pred) {
+        process.stdout.write('\x1Bc'); // Screen Clear
+        console.log("============================================================");
+        console.log(`                🚀 ${ENGINE_NAME} 🚀                `);
+        console.log("============================================================");
+        console.log(` TOTAL: ${this.total_bets} | WINS: ${this.wins} | LOSS: ${this.losses} | ACCURACY: ${this.accuracy.toFixed(2)}%`);
+        console.log("============================================================");
+        console.log(` ${'ISSUE'.padEnd(12)} | ${'RESULT'.padEnd(8)} | ${'PREDICT'.padEnd(8)} | STATUS`);
+        console.log("------------------------------------------------------------");
+
+        // Sirf last 10 records dikhayega (Latest upar)
+        const history = [...this.history_records].slice(-10).reverse();
+        history.forEach(rec => {
+            console.log(` ${String(rec.issue).padEnd(12)} | ${rec.res.padEnd(8)} | ${rec.pred.padEnd(8)} | ${rec.stat}`);
+        });
+
+        console.log("============================================================");
+        console.log(` >> NEXT TARGET: ${next_issue} | PREDICTION: ${next_pred} <<`);
+        console.log("============================================================");
+    }
+
+    async start() {
+        console.log("Engine Start Ho Raha Hai...");
         
-        print(f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-        print(f"                🚀 {ENGINE_NAME} 🚀                ")
-        print(f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-        print(f" TOTAL: {self.total_bets} | WINS: {self.wins} | LOSS: {self.losses} | ACCURACY: {self.accuracy:.2f}%")
-        print(f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-        
-        # --- LAST 10 HISTORY TABLE ---
-        print(f" {'ISSUE':<12} | {'RESULT':<8} | {'PREDICT':<8} | {'STATUS':<6}")
-        print(f" ----------------------------------------------------------")
-        
-        # Display only last 10 records
-        for rec in self.history_records[-10:][::-1]: # Reverse to show latest on top
-            print(f" {rec['issue']:<12} | {rec['res']:<8} | {rec['pred']:<8} | {rec['stat']}")
+        while (true) {
+            const data = await this.fetch_data();
             
-        print(f" ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-        print(f" >> NEXT TARGET: {next_issue} | PREDICTION: {next_pred} <<")
-        print(f" ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+            if (!data || data.length === 0) {
+                await new Promise(r => setTimeout(r, 2000));
+                continue;
+            }
 
-    def start(self):
-        last_processed_issue = None
-        
-        while True:
-            data = self.fetch_data()
-            if not data:
-                continue
+            const latest = data[0];
+            const curr_issue = parseInt(latest.issueNumber);
+            const curr_num = parseInt(latest.number);
+            const curr_res = curr_num <= 4 ? "SMALL" : "BIG";
 
-            latest = data[0]
-            curr_issue = int(latest['issueNumber'])
-            curr_num = int(latest['number'])
-            curr_res = "SMALL" if curr_num <= 4 else "BIG"
-
-            # 1. Check if the result for our target issue is now out
-            if self.target_issue == curr_issue:
-                status = "✅ WIN" if self.last_prediction == curr_res else "❌ LOSS"
+            // 1. Result Check (Purane target ko check karo)
+            if (this.target_issue === curr_issue) {
+                const isWin = (this.last_prediction === curr_res);
+                const status = isWin ? "✅ WIN" : "❌ LOSS";
                 
-                # Update Stats
-                self.total_bets += 1
-                if "WIN" in status: self.wins += 1
-                else: self.losses += 1
-                self.accuracy = (self.wins / self.total_bets) * 100
+                this.total_bets++;
+                if (isWin) this.wins++; else this.losses++;
+                this.accuracy = (this.wins / this.total_bets) * 100;
+
+                this.history_records.push({
+                    issue: curr_issue,
+                    res: `${curr_num}(${curr_res[0]})`,
+                    pred: this.last_prediction,
+                    stat: status
+                });
+                this.target_issue = null;
+            }
+
+            // 2. New Prediction (Naye issue ke liye)
+            if (curr_issue !== this.last_processed_issue) {
+                const prediction = this.ai_logic(data);
+                this.last_prediction = prediction;
+                this.target_issue = curr_issue + 1;
                 
-                # Add to History List
-                self.history_records.append({
-                    "issue": curr_issue,
-                    "res": f"{curr_num}({curr_res[0]})",
-                    "pred": self.last_prediction,
-                    "stat": status
-                })
-                self.target_issue = None
+                this.update_dashboard(this.target_issue, prediction);
+                this.last_processed_issue = curr_issue;
+            }
 
-            # 2. If new issue detected, generate next prediction
-            if curr_issue != last_processed_issue:
-                prediction = self.ai_logic(data)
-                self.last_prediction = prediction
-                self.target_issue = curr_issue + 1
-                
-                self.update_dashboard(curr_issue, curr_num, curr_res, self.target_issue, prediction)
-                last_processed_issue = curr_issue
+            // 2 second wait (API spam se bachne ke liye)
+            await new Promise(r => setTimeout(r, 2000));
+        }
+    }
+}
 
-            time.sleep(2)
-
-if __name__ == "__main__":
-    PriteshHistoryTracker().start()
+// Chalao!
+new PriteshHistoryTracker().start();
